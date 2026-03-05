@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Guitar Strummer</title>
+  <style>
+    *, *::before, *::after {
+      margin: 0; padding: 0; box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    :root {
+      --bg:        #0b0b18;
+      --panel:     #11112a;
+      --surface:   #1c1c3a;
+      --surface2:  #242450;
+      --accent:    #6c5fe6;
+      --accent-glow: rgba(108,95,230,0.45);
+      --gold:      #f5a623;
+      --text:      #e4e4ff;
+      --dim:       #7070a0;
+      --s0: #d4804d; --s1: #c89040; --s2: #a8b030;
+      --s3: #5ab87a; --s4: #48a8c0; --s5: #7ec8e3;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left:   env(safe-area-inset-left, 0px);
+      --safe-right:  env(safe-area-inset-right, 0px);
+    }
+    html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif; }
+
+    #app { display: flex; width: 100%; height: 100%; }
+
+    /* ── Landscape ─────────────────────────────────── */
+    @media (orientation: landscape) {
+      #app { flex-direction: row; }
+      #ctrl { width: 270px; min-width: 220px; height: 100%; flex-direction: column; padding-left: calc(12px + var(--safe-left)); padding-bottom: var(--safe-bottom); }
+      #strum-pad { flex: 1; padding-right: var(--safe-right); }
+      #chord-section { flex: 1; }
+      #chord-buttons { flex-direction: column; }
+      .chord-btn { flex: 1; min-height: 44px; }
+    }
+
+    /* ── Portrait ──────────────────────────────────── */
+    @media (orientation: portrait) {
+      #app { flex-direction: column; }
+      #ctrl { width: 100%; height: auto; flex-direction: column; max-height: 42%; overflow-y: auto; padding-bottom: 6px; }
+      #chord-section { overflow: hidden; }
+      #chord-buttons { flex-direction: row; overflow-x: auto; flex-wrap: nowrap; gap: 6px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+      .chord-btn { min-width: 76px; flex-shrink: 0; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 10px; }
+      .chord-btn .numeral { font-size: 10px; }
+      .chord-btn .chord-name { font-size: 18px; }
+      .chord-btn .chord-type { display: none; }
+      #strum-pad { flex: 1; padding-bottom: var(--safe-bottom); }
+    }
+
+    /* ── Control Panel ─────────────────────────────── */
+    #ctrl {
+      background: var(--panel);
+      display: flex;
+      gap: 10px;
+      padding: 12px;
+      border-right: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+    }
+    .sect-label {
+      font-size: 9px; font-weight: 800; letter-spacing: 2.5px;
+      text-transform: uppercase; color: var(--dim); margin-bottom: 5px;
+    }
+
+    /* Key row */
+    #key-row { display: flex; gap: 6px; align-items: center; }
+    #key-select {
+      flex: 1; background: var(--surface); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+      padding: 10px 8px; font-size: 17px; font-weight: 700;
+      cursor: pointer; appearance: none; text-align: center;
+      -webkit-appearance: none;
+    }
+    #lock-btn {
+      background: var(--surface); border: 2px solid rgba(255,255,255,0.15);
+      border-radius: 10px; color: var(--dim); padding: 10px 13px;
+      font-size: 17px; cursor: pointer; transition: all 0.15s; line-height: 1;
+    }
+    #lock-btn.locked { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 14px var(--accent-glow); }
+
+    /* Scale buttons */
+    #scale-buttons { display: flex; gap: 6px; }
+    .scale-btn {
+      flex: 1; background: var(--surface); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; color: var(--dim); padding: 8px 4px;
+      font-size: 12px; font-weight: 700; cursor: pointer; text-align: center;
+      transition: all 0.15s;
+    }
+    .scale-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* Chord section */
+    #chord-section { display: flex; flex-direction: column; min-height: 0; }
+    #chord-buttons { display: flex; gap: 6px; flex: 1; min-height: 0; }
+    .chord-btn {
+      background: var(--surface); border: 2px solid rgba(255,255,255,0.08);
+      border-radius: 12px; color: var(--text); padding: 0 12px;
+      font-size: 14px; cursor: pointer; display: flex;
+      align-items: center; justify-content: space-between;
+      transition: background 0.1s, border-color 0.1s, box-shadow 0.1s;
+      -webkit-tap-highlight-color: rgba(108,95,230,0.3);
+    }
+    .chord-btn.active {
+      background: var(--accent); border-color: var(--accent);
+      box-shadow: 0 0 18px var(--accent-glow);
+    }
+    .chord-btn .numeral { font-size: 10px; color: var(--dim); min-width: 28px; }
+    .chord-btn .chord-name { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+    .chord-btn .chord-type { font-size: 10px; color: var(--dim); min-width: 30px; text-align: right; }
+    .chord-btn.active .numeral, .chord-btn.active .chord-type { color: rgba(255,255,255,0.6); }
+
+    /* MIDI section */
+    #midi-section { flex-shrink: 0; }
+    #midi-row { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+    #midi-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; flex-shrink: 0; }
+    #midi-dot.on  { background: #4caf50; box-shadow: 0 0 6px #4caf50; }
+    #midi-dot.err { background: #f44; }
+    #midi-status-text { font-size: 11px; color: var(--dim); }
+    #midi-out-select {
+      width: 100%; background: var(--surface); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 7px;
+      padding: 5px 7px; font-size: 11px; display: none;
+    }
+
+    /* ── Strum Pad ─────────────────────────────────── */
+    #strum-pad { position: relative; background: var(--bg); overflow: hidden; }
+    #strum-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    #strum-hint {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+      font-size: 13px; color: var(--dim); pointer-events: none;
+      transition: opacity 1s; white-space: nowrap;
+    }
+    #vel-display {
+      position: absolute; top: 10px; right: 14px; font-size: 11px;
+      color: var(--dim); pointer-events: none; font-variant-numeric: tabular-nums;
+    }
+    #chord-display {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.35);
+      pointer-events: none; letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Control Panel ── -->
+  <div id="ctrl">
+
+    <div>
+      <div class="sect-label">Key</div>
+      <div id="key-row">
+        <select id="key-select">
+          <option value="0">C</option><option value="1">C♯/D♭</option>
+          <option value="2">D</option><option value="3">D♯/E♭</option>
+          <option value="4">E</option><option value="5">F</option>
+          <option value="6">F♯/G♭</option><option value="7" selected>G</option>
+          <option value="8">G♯/A♭</option><option value="9">A</option>
+          <option value="10">A♯/B♭</option><option value="11">B</option>
+        </select>
+        <button id="lock-btn" title="Lock key">🔓</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sect-label">Scale</div>
+      <div id="scale-buttons">
+        <button class="scale-btn active" data-scale="major">Major</button>
+        <button class="scale-btn" data-scale="minor">Minor</button>
+        <button class="scale-btn" data-scale="pent">Pent</button>
+      </div>
+    </div>
+
+    <div id="chord-section">
+      <div class="sect-label">Chords</div>
+      <div id="chord-buttons"></div>
+    </div>
+
+    <div id="midi-section">
+      <div class="sect-label">MIDI</div>
+      <div id="midi-row">
+        <div id="midi-dot"></div>
+        <span id="midi-status-text">—</span>
+      </div>
+      <select id="midi-out-select"></select>
+    </div>
+
+  </div>
+
+  <!-- ── Strum Pad ── -->
+  <div id="strum-pad">
+    <canvas id="strum-canvas"></canvas>
+    <div id="strum-hint">↕ Swipe across strings to strum</div>
+    <div id="vel-display">vel —</div>
+    <div id="chord-display"></div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+// Music Theory
+// ══════════════════════════════════════════════════════
+const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+
+const SCALES = {
+  major: { degrees: [0,2,4,5,7,9,11], chords: [
+    {t:'maj',n:'I'},{t:'min',n:'ii'},{t:'min',n:'iii'},
+    {t:'maj',n:'IV'},{t:'maj',n:'V'},{t:'min',n:'vi'},{t:'dim',n:'vii°'},
+  ]},
+  minor: { degrees: [0,2,3,5,7,8,10], chords: [
+    {t:'min',n:'i'},{t:'dim',n:'ii°'},{t:'maj',n:'III'},
+    {t:'min',n:'iv'},{t:'maj',n:'V'},{t:'maj',n:'VI'},{t:'maj',n:'VII'},
+  ]},
+  pent: { degrees: [0,2,4,7,9], chords: [  // major pentatonic, 5 chords
+    {t:'maj',n:'I'},{t:'min',n:'II'},{t:'min',n:'III'},
+    {t:'maj',n:'V'},{t:'min',n:'VI'},
+  ]},
+};
+
+// Voicing intervals (semitones from bass root): R, 5, R+8va, 3rd+8va, 5th+8va, R+2ova
+const VOICINGS = {
+  maj: [0, 7, 12, 16, 19, 24],
+  min: [0, 7, 12, 15, 19, 24],
+  dim: [0, 6, 12, 15, 18, 24],
+};
+
+// MIDI note names
+function noteName(midi) { return NOTES[midi % 12]; }
+
+function buildVoicing(rootPc, type) {
+  // Place bass root in comfortable guitar bass range (E2=40 .. D3=50)
+  let bass = rootPc + 36; // start at C2
+  while (bass < 38) bass += 12;
+  while (bass > 52) bass -= 12;
+  return VOICINGS[type].map(i => bass + i);
+}
+
+function buildChords(rootPc, scaleKey) {
+  const sc = SCALES[scaleKey];
+  return sc.chords.map((def, i) => {
+    const pc = (rootPc + sc.degrees[i]) % 12;
+    return {
+      rootPc: pc,
+      type: def.t,
+      numeral: def.n,
+      name: NOTES[pc],
+      label: NOTES[pc] + (def.t === 'min' ? 'm' : def.t === 'dim' ? '°' : ''),
+      voicing: buildVoicing(pc, def.t),
+    };
+  });
+}
+
+// ══════════════════════════════════════════════════════
+// Audio (Web Audio API — guitar-like pluck synthesis)
+// ══════════════════════════════════════════════════════
+let audioCtx = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return;
+  }
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.75;
+  // Small reverb via convolver
+  const revLen = audioCtx.sampleRate * 0.8;
+  const revBuf = audioCtx.createBuffer(2, revLen, audioCtx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = revBuf.getChannelData(c);
+    for (let i = 0; i < revLen; i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/revLen, 3);
+  }
+  const convolver = audioCtx.createConvolver();
+  convolver.buffer = revBuf;
+  const revGain = audioCtx.createGain();
+  revGain.gain.value = 0.15;
+  masterGain.connect(convolver);
+  convolver.connect(revGain);
+  revGain.connect(audioCtx.destination);
+  masterGain.connect(audioCtx.destination);
+}
+
+function pluckString(midiNote, velocity, startDelay = 0) {
+  if (!audioCtx) return;
+  const freq  = 440 * Math.pow(2, (midiNote - 69) / 12);
+  const vol   = Math.pow(velocity / 127, 0.7) * 0.45;
+  const now   = audioCtx.currentTime + startDelay;
+  const decay = 0.8 + (midiNote / 127) * 1.2; // higher notes decay faster
+
+  const bus = audioCtx.createGain();
+  bus.gain.setValueAtTime(vol, now);
+  bus.gain.setValueAtTime(vol * 0.9, now + 0.012);
+  bus.gain.exponentialRampToValueAtTime(0.0005, now + decay);
+  bus.connect(masterGain);
+
+  // Harmonics with individual decays
+  const partials = [
+    {h:1, a:1.0,  d: decay      },
+    {h:2, a:0.55, d: decay*0.75 },
+    {h:3, a:0.28, d: decay*0.55 },
+    {h:4, a:0.14, d: decay*0.40 },
+    {h:5, a:0.07, d: decay*0.30 },
+    {h:6, a:0.03, d: decay*0.22 },
+  ];
+  partials.forEach(p => {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq * p.h;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(p.a, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + p.d);
+    osc.connect(g); g.connect(bus);
+    osc.start(now); osc.stop(now + p.d + 0.05);
+  });
+
+  // Noise pick-attack
+  const noiseFrames = Math.round(audioCtx.sampleRate * 0.035);
+  const nb = audioCtx.createBuffer(1, noiseFrames, audioCtx.sampleRate);
+  const nd = nb.getChannelData(0);
+  for (let i = 0; i < noiseFrames; i++) {
+    nd[i] = (Math.random()*2-1) * Math.pow(1 - i/noiseFrames, 2.5);
+  }
+  const ns = audioCtx.createBufferSource();
+  ns.buffer = nb;
+  const nf = audioCtx.createBiquadFilter();
+  nf.type = 'bandpass'; nf.frequency.value = freq * 5; nf.Q.value = 2;
+  const ng = audioCtx.createGain();
+  ng.gain.value = vol * 0.5;
+  ns.connect(nf); nf.connect(ng); ng.connect(masterGain);
+  ns.start(now);
+}
+
+// ══════════════════════════════════════════════════════
+// MIDI
+// ══════════════════════════════════════════════════════
+let midiAccess = null;
+let midiOut    = null;
+let heldNotes  = new Set();
+
+async function initMIDI() {
+  if (!navigator.requestMIDIAccess) { setMIDIStatus('none'); return; }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    midiAccess.onstatechange = refreshMIDIOutputs;
+    refreshMIDIOutputs();
+  } catch(e) { setMIDIStatus('err'); }
+}
+
+function refreshMIDIOutputs() {
+  const sel = document.getElementById('midi-out-select');
+  const outs = [...midiAccess.outputs.values()];
+  sel.innerHTML = '';
+  if (!outs.length) { setMIDIStatus('none-out'); sel.style.display='none'; return; }
+  sel.style.display = 'block';
+  outs.forEach(o => {
+    const opt = document.createElement('option');
+    opt.value = o.id; opt.textContent = o.name;
+    sel.appendChild(opt);
+  });
+  midiOut = outs[0];
+  sel.onchange = () => { midiOut = midiAccess.outputs.get(sel.value); };
+  setMIDIStatus('ok');
+}
+
+function setMIDIStatus(s) {
+  const dot = document.getElementById('midi-dot');
+  const txt = document.getElementById('midi-status-text');
+  dot.className = '';
+  if (s==='ok')       { dot.classList.add('on'); txt.textContent = 'Ready'; }
+  else if (s==='err') { dot.classList.add('err'); txt.textContent = 'Error'; }
+  else if (s==='none-out') { txt.textContent = 'No outputs'; }
+  else                { txt.textContent = 'Not supported'; }
+}
+
+function midiNoteOn(note, vel, ch=0)  {
+  if (!midiOut) return;
+  midiOut.send([0x90|ch, note&0x7f, vel&0x7f]);
+  heldNotes.add(note|(ch<<8));
+}
+function midiNoteOff(note, ch=0) {
+  if (!midiOut) return;
+  midiOut.send([0x80|ch, note&0x7f, 0]);
+  heldNotes.delete(note|(ch<<8));
+}
+function midiAllOff() {
+  heldNotes.forEach(k => { const note=k&0x7f, ch=(k>>8)&0xf; midiNoteOff(note,ch); });
+}
+
+// ══════════════════════════════════════════════════════
+// App State
+// ══════════════════════════════════════════════════════
+const state = {
+  keyPc:      7,       // G
+  scaleKey:   'major',
+  locked:     false,
+  chordIdx:   0,
+  chords:     [],
+};
+
+function rebuildChords() {
+  state.chords = buildChords(state.keyPc, state.scaleKey);
+  if (state.chordIdx >= state.chords.length) state.chordIdx = 0;
+  renderChordButtons();
+  updateChordDisplay();
+}
+
+function selectChord(idx) {
+  midiAllOff();
+  state.chordIdx = idx;
+  Object.values(strumTouches).forEach(t => { t.strummed.clear(); });
+  renderChordButtons();
+  updateChordDisplay();
+}
+
+function activeChord() { return state.chords[state.chordIdx]; }
+
+function updateChordDisplay() {
+  const ch = activeChord();
+  document.getElementById('chord-display').textContent = ch ? ch.label : '';
+}
+
+// ══════════════════════════════════════════════════════
+// Canvas / Strum Pad
+// ══════════════════════════════════════════════════════
+const canvas  = document.getElementById('strum-canvas');
+const ctx     = canvas.getContext('2d');
+const padEl   = document.getElementById('strum-pad');
+
+const STRING_COLORS = ['#d4804d','#c89040','#a8b030','#5ab87a','#48a8c0','#7ec8e3'];
+const STRING_WIDTHS = [4, 3.5, 3, 2.5, 2, 1.5];
+
+let vibs     = Array(6).fill(0);   // string vibration amplitude
+let pluckTs  = Array(6).fill(0);   // last pluck timestamp per string
+
+let strumTouches = {};  // id -> {startY, lastY, lastT, strummed:Set, dir}
+
+let dpr = 1;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const r = padEl.getBoundingClientRect();
+  canvas.width  = r.width  * dpr;
+  canvas.height = r.height * dpr;
+  canvas.style.width  = r.width  + 'px';
+  canvas.style.height = r.height + 'px';
+}
+
+function cssW() { return canvas.width  / dpr; }
+function cssH() { return canvas.height / dpr; }
+
+function stringY(i) {
+  const h = cssH();
+  const marginT = h * 0.14, marginB = h * 0.14;
+  return marginT + (i / 5) * (h - marginT - marginB);
+}
+
+function padY(clientY) {
+  return clientY - padEl.getBoundingClientRect().top;
+}
+
+function drawFrame() {
+  requestAnimationFrame(drawFrame);
+  const w = cssW(), h = cssH();
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  // Background
+  ctx.fillStyle = '#0b0b18';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle fret lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  const frets = 7;
+  for (let f = 1; f < frets; f++) {
+    const x = (w / frets) * f;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+
+  const now  = performance.now();
+  const chord = activeChord();
+
+  // Strings
+  for (let i = 0; i < 6; i++) {
+    const y0  = stringY(i);
+    const age = now - pluckTs[i];
+    vibs[i] *= 0.91;
+    const wobble = vibs[i] * Math.sin(now * 0.025 * (6 - i + 2));
+
+    // Glow on recent pluck
+    const glowAlpha = Math.max(0, 1 - age / 350);
+    if (glowAlpha > 0.01) {
+      ctx.shadowBlur  = 18 * glowAlpha;
+      ctx.shadowColor = STRING_COLORS[i];
+    } else {
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.lineWidth   = STRING_WIDTHS[i];
+    ctx.strokeStyle = STRING_COLORS[i];
+
+    // Bezier vibration on center portion
+    const x1 = w * 0.15, x2 = w * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    ctx.lineTo(x1, y0 + wobble * 0.3);
+    ctx.bezierCurveTo(x1 + (x2-x1)*0.3, y0 + wobble, x1 + (x2-x1)*0.7, y0 + wobble, x2, y0 + wobble * 0.3);
+    ctx.lineTo(w, y0);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Note label (left)
+    const noteLabel = chord ? noteName(chord.voicing[i]) : ['E','A','D','G','B','E'][i];
+    const bright = glowAlpha > 0.1 ? 1 : 0.4 + glowAlpha * 0.6;
+    ctx.fillStyle = `rgba(255,255,255,${bright})`;
+    ctx.font = `600 ${Math.max(11,Math.min(14,h/30))}px -apple-system,sans-serif`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(noteLabel, 10, y0 + wobble * 0.5);
+
+    // String name (right, dim)
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.textAlign = 'right';
+    ctx.fillText(['E2','A2','D3','G3','B3','E4'][i], w - 10, y0);
+  }
+
+  // Chord name watermark
+  if (chord) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.font = `900 ${Math.min(w*0.28, h*0.55)}px -apple-system,sans-serif`;
+    ctx.fillText(chord.label, w / 2, h / 2);
+  }
+
+  // Touch ripples
+  Object.values(strumTouches).forEach(t => {
+    if (t.lastY === undefined) return;
+    const cx = w * 0.5;
+    const cy = t.lastY;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 28);
+    grad.addColorStop(0, 'rgba(108,95,230,0.35)');
+    grad.addColorStop(1, 'rgba(108,95,230,0)');
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // Direction arrow
+    if (t.dir) {
+      ctx.strokeStyle = 'rgba(108,95,230,0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const ay = cy + (t.dir === 'down' ? 14 : -14);
+      const ah = t.dir === 'down' ? 6 : -6;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, ay);
+      ctx.moveTo(cx - 6, ay - ah);
+      ctx.lineTo(cx, ay);
+      ctx.lineTo(cx + 6, ay - ah);
+      ctx.stroke();
+    }
+  });
+
+  ctx.restore();
+}
+
+// ── Touch handling ─────────────────────────────────────
+function onStrumStart(id, clientY) {
+  initAudio();
+  document.getElementById('strum-hint').style.opacity = '0';
+  strumTouches[id] = {
+    startY: padY(clientY), lastY: padY(clientY),
+    lastT: performance.now(), strummed: new Set(), dir: null,
+  };
+}
+
+function onStrumMove(id, clientY) {
+  const t = strumTouches[id];
+  if (!t) return;
+  const y   = padY(clientY);
+  const dy  = y - t.lastY;
+  const dt  = performance.now() - t.lastT;
+  if (Math.abs(dy) < 0.8) return;
+
+  const newDir = dy > 0 ? 'down' : 'up';
+  if (t.dir && t.dir !== newDir) t.strummed.clear();
+  t.dir = newDir;
+
+  const speed = Math.abs(dy) / Math.max(dt, 1) * 1000; // px/s
+  const vel   = Math.min(127, Math.max(25, Math.round(speed * 0.28)));
+
+  // Check string crossings
+  for (let i = 0; i < 6; i++) {
+    if (t.strummed.has(i)) continue;
+    const sy = stringY(i);
+    if ((t.lastY < sy && y >= sy) || (t.lastY > sy && y <= sy)) {
+      t.strummed.add(i);
+      triggerStr(i, vel);
+    }
+  }
+
+  t.lastY = y; t.lastT = performance.now();
+  document.getElementById('vel-display').textContent = `vel ${vel}`;
+}
+
+function onStrumEnd(id, clientY) {
+  // Tap detection (minimal movement, fast)
+  const t = strumTouches[id];
+  if (t) {
+    const totalMove = Math.abs(padY(clientY) - t.startY);
+    const elapsed   = performance.now() - t.lastT;
+    if (totalMove < 20 && elapsed < 250 && t.strummed.size === 0) {
+      // Quick tap = full downstrum
+      fullStrum('down', 90);
+    }
+  }
+  delete strumTouches[id];
+}
+
+function triggerStr(idx, vel) {
+  const ch = activeChord();
+  if (!ch) return;
+  const note = ch.voicing[idx];
+  pluckTs[idx] = performance.now();
+  vibs[idx] = Math.max(vibs[idx], vel / 127 * 5);
+  pluckString(note, vel);
+  if (midiOut) {
+    midiNoteOn(note, vel);
+    setTimeout(() => midiNoteOff(note), 1600);
+  }
+}
+
+function fullStrum(dir, vel) {
+  const ch = activeChord();
+  if (!ch) return;
+  const order = dir === 'down' ? [0,1,2,3,4,5] : [5,4,3,2,1,0];
+  order.forEach((si, i) => {
+    setTimeout(() => triggerStr(si, vel - i*3), i * 18);
+  });
+}
+
+// Touch events
+padEl.addEventListener('touchstart', e => {
+  e.preventDefault();
+  [...e.changedTouches].forEach(t => onStrumStart(t.identifier, t.clientY));
+}, { passive: false });
+
+padEl.addEventListener('touchmove', e => {
+  e.preventDefault();
+  [...e.changedTouches].forEach(t => onStrumMove(t.identifier, t.clientY));
+}, { passive: false });
+
+padEl.addEventListener('touchend', e => {
+  e.preventDefault();
+  [...e.changedTouches].forEach(t => onStrumEnd(t.identifier, t.clientY));
+}, { passive: false });
+
+padEl.addEventListener('touchcancel', e => {
+  e.preventDefault();
+  [...e.changedTouches].forEach(t => { delete strumTouches[t.identifier]; });
+}, { passive: false });
+
+// Mouse fallback
+let mouseDragging = false;
+padEl.addEventListener('mousedown', e => {
+  mouseDragging = true;
+  onStrumStart('mouse', e.clientY);
+});
+window.addEventListener('mousemove', e => {
+  if (mouseDragging) onStrumMove('mouse', e.clientY);
+});
+window.addEventListener('mouseup', e => {
+  if (mouseDragging) { onStrumEnd('mouse', e.clientY); mouseDragging = false; }
+});
+
+// ══════════════════════════════════════════════════════
+// UI Rendering
+// ══════════════════════════════════════════════════════
+function renderChordButtons() {
+  const con = document.getElementById('chord-buttons');
+  con.innerHTML = '';
+  state.chords.forEach((ch, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'chord-btn' + (i === state.chordIdx ? ' active' : '');
+    btn.innerHTML = `
+      <span class="numeral">${ch.numeral}</span>
+      <span class="chord-name">${ch.label}</span>
+      <span class="chord-type">${ch.type}</span>`;
+
+    const pick = (e) => { e.stopPropagation(); initAudio(); selectChord(i); };
+    btn.addEventListener('touchstart', pick, { passive: true });
+    btn.addEventListener('mousedown', pick);
+    con.appendChild(btn);
+  });
+}
+
+// Key select
+document.getElementById('key-select').addEventListener('change', e => {
+  if (state.locked) return;
+  state.keyPc = parseInt(e.target.value);
+  rebuildChords();
+});
+
+// Lock
+document.getElementById('lock-btn').addEventListener('click', () => {
+  state.locked = !state.locked;
+  const btn = document.getElementById('lock-btn');
+  btn.classList.toggle('locked', state.locked);
+  btn.textContent = state.locked ? '🔒' : '🔓';
+  document.getElementById('key-select').disabled = state.locked;
+});
+
+// Scale type
+document.querySelectorAll('.scale-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    if (state.locked) return;
+    state.scaleKey = b.dataset.scale;
+    document.querySelectorAll('.scale-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    rebuildChords();
+  });
+});
+
+// MIDI output select
+document.getElementById('midi-out-select').addEventListener('change', e => {
+  if (midiAccess) midiOut = midiAccess.outputs.get(e.target.value);
+});
+
+// ══════════════════════════════════════════════════════
+// Init
+// ══════════════════════════════════════════════════════
+function init() {
+  rebuildChords();
+  resize();
+  drawFrame();
+  initMIDI();
+}
+
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+init();
+</script>
+</body>
+</html>
